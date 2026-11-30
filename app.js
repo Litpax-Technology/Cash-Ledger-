@@ -1463,7 +1463,15 @@ async function viewSettings(el) {
 async function settingsUsers(body) {
   const r = await call('listUsers');
   if (!r || !r.ok) { body.innerHTML = errBox(); return bindRetry(body); }
-  body.innerHTML = `<div class="toolbar"><span class="muted">Every person who takes cash from the Owner needs a user with a PIN.</span>
+  const pend = r.pending || [];
+  body.innerHTML = `${pend.length ? `<div class="card req-card"><div class="card-h">New user requests <span class="badge b-pending">${pend.length}</span>
+        <span class="muted">Emp ID se khud register kiya</span></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Emp ID</th><th>Department</th><th>Requested</th><th class="right">Action</th></tr></thead>
+      <tbody>${pend.map((p, i) => `<tr><td>${who(p.Name, p.EmpID)}</td><td>${esc(p.EmpID)}</td><td>${esc(p.Department || '—')}</td><td>${esc(p.RequestedAt || '')}</td>
+        <td class="right nowrap"><button class="btn btn-ghost btn-sm" data-rej="${i}">Reject</button>
+          <button class="btn btn-primary btn-sm btn-auto" data-apr="${i}">Approve</button></td></tr>`).join('')}</tbody>
+      </table></div></div>` : ''}
+    <div class="toolbar"><span class="muted">Every person who takes cash from the Owner needs a user with a PIN.</span>
       <span class="spacer"></span><button class="btn btn-primary btn-auto" id="add">+ Add User</button></div>
     <div class="table-card"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Name</th><th>Emp ID</th><th>Role</th><th>PIN</th><th>Status</th></tr></thead>
     <tbody>${r.rows.map((u, i) => `<tr class="click" data-i="${i}"><td>${who(u.Name)}</td>
@@ -1476,6 +1484,12 @@ async function settingsUsers(body) {
       Admin — sees everything, manages settings · HR — takes cash, manages employee advances ·
       Employee — takes cash and records expenses.</div>`;
   $('#add', body).onclick = () => formUser(null, r.roles);
+  $$('[data-apr]', body).forEach(b => b.onclick = () => approveReq(pend[b.dataset.apr]));
+  $$('[data-rej]', body).forEach(b => b.onclick = async () => {
+    const p = pend[b.dataset.rej];
+    if (!await confirmBox('Reject request?', `${p.Name} (${p.EmpID}) ki request hata di jayegi. Wo dobara register kar sakta hai.`, 'Reject', true)) return;
+    if (await act(b, 'rejectUser', { empId: p.EmpID }, 'Request rejected')) refreshView();
+  });
   $$('[data-i]', body).forEach(tr => tr.onclick = () => formUser(r.rows[tr.dataset.i], r.roles));
   // Admin: show a PIN for 15 s (each look is logged on the server)
   $$('[data-pin]', body).forEach(b => b.onclick = async e => {
